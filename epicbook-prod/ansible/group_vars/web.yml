@@ -1,0 +1,18 @@
+# Database Connection Details for Azure MySQL Flexible Server
+mysql_host: mysql-flex-app-db-epic.mysql.database.azure.com
+mysql_port: 3306
+mysql_user: epicdbadmin
+mysql_password: MyPassword_123!
+mysql_database: bookstore
+
+db_host: mysql-flex-app-db-epic.mysql.database.azure.com
+db_port: 3306
+db_user: epicdbadmin
+db_password: MyPassword_123!
+db_name: bookstore
+
+
+# Application Details
+app_repo: https://github.com/pravinmishraaws/theepicbook
+app_deploy_path: /var/www/epicbook
+app_internal_port: 8080 # Node.js app listening port

@@ -1,0 +1,158 @@
+data "azurerm_virtual_network" "main" {
+  name                = "ansible-control-host-vmVNET"
+  resource_group_name = var.resource_group_name
+}
+resource "azurerm_subnet" "public" {
+  name                 = "public-subnet"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = data.azurerm_virtual_network.main.name
+  address_prefixes     = ["10.0.1.0/24"]
+}
+
+resource "azurerm_subnet" "private" {
+  name                 = "private-subnet"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = data.azurerm_virtual_network.main.name
+  address_prefixes     = ["10.0.2.0/24"]
+}
+
+# NSG for public subnet
+resource "azurerm_network_security_group" "public_nsg" {
+  name                = "public-nsg"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+
+  security_rule {
+    name                       = "allow-ssh"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range            = "*"
+    destination_port_ranges     = ["22"]
+    source_address_prefixes     = ["10.0.0.4/32"]
+    destination_address_prefix  = "*"
+  }
+
+  security_rule {
+    name                       = "allow-http"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_ranges     = ["80"]
+    source_address_prefixes     = ["*"]
+    destination_address_prefix  = "*"
+  }
+
+  security_rule {
+    name                       = "allow-icmp"
+    priority                   = 120
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Icmp"
+    source_port_range            = "*"
+    destination_port_range       = "*"
+    source_address_prefix       = "VirtualNetwork"   # or a specific CIDR like "10.0.0.0/16"
+    destination_address_prefix  = "VirtualNetwork"
+  }
+}
+
+# NSG for private subnet
+resource "azurerm_network_security_group" "private_nsg" {
+  name                = "private-nsg"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+
+  security_rule {
+    name                       = "allow-ssh"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_ranges     = ["22"]
+    source_address_prefixes     = ["10.0.0.4/32"]
+    destination_address_prefix  = "*"
+  }
+
+  security_rule {
+    name                       = "allow-icmp"
+    priority                   = 120
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Icmp"
+    source_port_range            = "*"
+    destination_port_range       = "*"
+    source_address_prefix       = "VirtualNetwork"   # or a specific CIDR like "10.0.0.0/16"
+    destination_address_prefix  = "VirtualNetwork"
+  }
+}
+
+resource "azurerm_subnet_network_security_group_association" "public_assoc" {
+  subnet_id                 = azurerm_subnet.public.id
+  network_security_group_id = azurerm_network_security_group.public_nsg.id
+}
+
+resource "azurerm_subnet_network_security_group_association" "private_assoc" {
+  subnet_id                 = azurerm_subnet.private.id
+  network_security_group_id = azurerm_network_security_group.private_nsg.id
+}
+
+# Public IPs for web servers only
+resource "azurerm_public_ip" "web" {
+  count               = 1
+  name                = "web-${count.index}-pip"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+
+# NICs + VMs
+resource "azurerm_network_interface" "nic" {
+  count               = 3
+  name                = "vm${count.index}-nic"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+
+  ip_configuration {
+    name                          = "internal"
+    # Only index 0 goes to Public Subnet (10.0.1.0/24).
+    # Indices 1 and 2 go to Private Subnet (10.0.2.0/24).
+    subnet_id                     = count.index == 0 ? azurerm_subnet.public.id : azurerm_subnet.private.id
+    private_ip_address_allocation = "Dynamic"
+
+    # Only index 0 gets the Public IP.
+    # Since count is 1, the public IP is at index 0.
+    public_ip_address_id          = count.index == 0 ? azurerm_public_ip.web[count.index].id : null
+  }
+}
+
+resource "azurerm_linux_virtual_machine" "vm" {
+  count                 = 3
+  name                  = "vm-${count.index}"
+  location              = var.location
+  resource_group_name   = var.resource_group_name
+  network_interface_ids = [azurerm_network_interface.nic[count.index].id]
+  size                  = "Standard_B1s"
+  admin_username        = var.admin_user
+  disable_password_authentication = true
+
+  admin_ssh_key {
+    username   = var.admin_user
+    public_key = file(var.ssh_public_key_path)
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "0001-com-ubuntu-server-jammy"
+    sku       = "22_04-lts"
+    version   = "latest"
+  }
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
+}

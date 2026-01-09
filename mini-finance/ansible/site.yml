@@ -1,0 +1,82 @@
+---
+- name: Deploy Mini Finance app to Nginx
+  hosts: web
+  become: yes
+  vars:
+    git_repo: "https://github.com/pravinmishraaws/mini_finance.git"
+    app_dir: "/home/azureuser/mini_finance"
+    web_root: "/var/www/html"
+
+# ==============================================================================
+# Play 1: Install
+# ==============================================================================
+
+  tasks:
+    - name: Ensure Nginx is installed
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Ensure Git is installed
+      apt:
+        name: git
+        state: present
+
+# ==============================================================================
+# Play 2: Deploy
+# ==============================================================================
+
+    - name: Remove existing app_dir
+      become: yes
+      file:
+        path: "{{ app_dir }}"
+        state: absent
+
+    - name: Clone website repository
+      become: no
+      git:
+        repo: "{{ git_repo }}"
+        dest: "{{ app_dir }}"
+        version: main
+        force: yes
+
+    - name: Copy app contents to web root
+      copy:
+        src: "{{ app_dir }}/"
+        dest: "{{ web_root }}"
+        owner: www-data
+        group: www-data
+        mode: '0755'
+        remote_src: yes
+
+    - name: Restart Nginx service
+      service:
+        name: nginx
+        state: restarted
+        enabled: yes
+
+    - name: Wait for Nginx to start
+      wait_for:
+        port: 80
+        state: started
+        timeout: 10
+
+
+
+# ==============================================================================
+# Play 3: Verify
+# ==============================================================================
+
+    - name: Verify website deployment
+      uri:
+        url: "http://localhost"
+        return_content: yes
+      register: result
+
+    - name: Print verification result
+      debug:
+        msg: >
+          Website verification successful!
+          HTTP Status: {{ result.status }}
+          Content snippet: {{ result.content | truncate(100) }}

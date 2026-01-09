@@ -1,0 +1,28 @@
+# Terraform
+*.tfstate
+*.tfstate.backup
+.terraform/
+terraform.tfvars
+
+# .tfstate files (sensitive and large)
+*.tfstate
+*.tfstate.*
+
+# Crash logs
+crash.log
+
+# Ignore any .tfvars files with sensitive data
+*.tfvars
+
+# Ansible
+*.retry
+*.log
+
+# Python
+.venv/
+
+# VSCode
+.vscode/
+__pycache__/
+**/.terraform/*
+**/*.tfstate

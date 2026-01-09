@@ -1,0 +1,56 @@
+---
+- name: Update and upgrade apt packages
+  apt:
+    update_cache: yes
+    upgrade: dist
+  tags: [common]
+
+- name: Install Git
+  apt:
+    name: git
+    state: present
+  tags: [common]
+
+- name: Install Node.js and npm
+  apt:
+    name:
+      - nodejs
+      - npm
+    state: present
+  tags: [common]
+
+- name: Install PM2 globally
+  npm:
+    name: pm2
+    global: yes
+    state: present
+  tags: [common]
+
+- name: Verify Git version
+  command: git --version
+  register: git_version
+  tags: [common]
+
+- name: Verify Node.js version
+  command: node -v
+  register: node_version
+  tags: [common]
+
+- name: Verify npm version
+  command: npm -v
+  register: npm_version
+  tags: [common]
+
+- name: Verify PM2 version
+  command: pm2 -v
+  register: pm2_version
+  tags: [common]
+
+- name: Display all installed versions
+  debug:
+    msg:
+      - "Git version: {{ git_version.stdout }}"
+      - "Node.js version: {{ node_version.stdout }}"
+      - "npm version: {{ npm_version.stdout }}"
+      - "PM2 version: {{ pm2_version.stdout }}"
+  tags: [common]

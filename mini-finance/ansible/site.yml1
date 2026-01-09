@@ -1,0 +1,86 @@
+---
+# ==============================================================================
+# Play 1: Install
+# ==============================================================================
+- name: Configure environment and install Nginx web service
+  hosts: web
+  become: yes
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: yes
+      changed_when: false
+
+    - name: Install Nginx web server package
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Ensure Nginx service is running and enabled
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: yes
+
+# ==============================================================================
+# Play 2: Deploy
+# ==============================================================================
+- name: Deploy Mini Finance app from GitHub
+  hosts: web
+  become: yes
+  vars:
+    git_repo: "https://github.com/pravinmishraaws/mini_finance.git"
+    web_root: "/var/www/html"
+
+  tasks:
+    - name: Remove existing web content
+      ansible.builtin.file:
+        path: "{{ web_root }}"
+        state: absent
+
+    - name: Recreate web root directory
+      ansible.builtin.file:
+        path: "{{ web_root }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Clone Mini Finance app to web root
+      ansible.builtin.git:
+        repo: "{{ git_repo }}/"
+        dest: "{{ web_root }}/"
+        version: main
+        force: yes
+
+    - name: Set correct ownership and permissions
+      ansible.builtin.file:
+        path: "{{ web_root }}"
+        owner: www-data
+        group: www-data
+        recurse: yes
+
+# ==============================================================================
+# Play 3: Verify
+# ==============================================================================
+- name: Verify successful web deployment via URI check
+  hosts: localhost
+  connection: local
+  vars:
+    web_host_to_check: "{{ groups['web'][0] }}"
+  tasks:
+    - name: Extract public IP for verification
+      ansible.builtin.set_fact:
+        check_ip: "{{ hostvars[web_host_to_check]['ansible_host'] | default(web_host_to_check) }}"
+
+    - name: Check http://{{ check_ip }} for HTTP 200 status
+      ansible.builtin.uri:
+        url: "http://{{ check_ip }}"
+        method: GET
+        status_code: 200
+        timeout: 10
+      register: uri_result
+
+    - name: Report verification status
+      ansible.builtin.debug:
+        msg: "Verification successful. Status: {{ uri_result.status }}"
